@@ -1,4 +1,4 @@
-// pagina.h - a pagina do site (HTML, CSS e JavaScript).
+// pagina.h - a pagina do site do ClockMédio (HTML, CSS e JavaScript).
 // O ESP32 entrega este texto ao celular quando voce abre o endereco dele no navegador.
 
 const char PAGINA[] PROGMEM = R"rawliteral(
@@ -7,7 +7,7 @@ const char PAGINA[] PROGMEM = R"rawliteral(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Alarme de Remédio</title>
+<title>ClockMédio</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#10141a;color:#e8edf2;margin:0 auto;padding:16px;max-width:480px}
 h1{font-size:22px;margin:0 0 14px}
@@ -40,7 +40,7 @@ input[type="text"],input[type="time"],select{display:block;width:100%;box-sizing
 </style>
 </head>
 <body>
-<h1>ClockMedio</h1>
+<h1>ClockMédio</h1>
 
 <div class="tabs">
   <button type="button" id="tabAlarmes" class="ativo" onclick="abrirAba('alarmes')">Alarmes</button>
