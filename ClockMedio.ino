@@ -1,3 +1,5 @@
+// ClockMédio - Firmware principal para ESP32-S3
+
 #include <WiFi.h>
 #include <WiFiManager.h>
 #include <WebServer.h>
@@ -23,6 +25,7 @@
 #define TEMPO_RESET_WIFI     10000UL  // 10 segundos
 #define TEMPO_TAMPA_ABERTA    5000UL  // 5 segundos
 #define TEMPO_LIMITE_ALARME 300000UL  // 5 minutos
+#define TEMPO_APAGAR_TELA   120000UL  // 2 minutos de inatividade para apagar a tela
 
 // Display (Hardware SPI + BLK no pino 18) — Modo Vertical 128x160 (Alto Contraste)
 #define TFT_SCK 12
@@ -31,7 +34,7 @@
 #define TFT_RS   8
 #define TFT_RST  9
 #define TFT_BLK 18
-#define BRILHO_TELA 255  // 0 a 255 (reduza para ~120 se a luz de fundo lavar o preto)
+#define BRILHO_TELA 255  // 0 a 255
 
 // Buzzers
 #define BUZZER1 38
@@ -90,8 +93,11 @@ uint8_t horaAlarmeAtual = 0;
 uint8_t minAlarmeAtual = 0;
 bool logPendenteAtual = false;
 bool tampaJaFechou = false;
+bool telaAcesa = true;
+bool ultimoEstadoTampa = false;
 unsigned long inicioAlarme = 0;
 unsigned long inicioTampaAberta = 0;
+unsigned long ultimaAtividadeTela = 0;
 int ultimoMinutoChecado = -1;
 int ultimoMinutoExibido = -1;
 int ultimoEstadoDica = -1;
@@ -156,6 +162,25 @@ bool alarmeEstaNaHora(const Alarme& a, int minutoDoDia, int diaSemana) {
   if (a.intervalo == 0) return false;
   int passou = (minutoDoDia - minutoDoAlarme + 1440) % 1440;
   return passou % (a.intervalo * 60) == 0;
+}
+
+// ---------- Controle de energia da tela ----------
+
+void acordarTela() {
+  ultimaAtividadeTela = millis();
+  if (!telaAcesa) {
+    telaAcesa = true;
+    analogWrite(TFT_BLK, BRILHO_TELA);
+    telaAtual = TELA_NENHUMA;
+    ultimoMinutoExibido = -1;
+  }
+}
+
+void apagarTela() {
+  if (!telaAcesa) return;
+  telaAcesa = false;
+  tft.fillScreen(ST77XX_BLACK);
+  analogWrite(TFT_BLK, 0);
 }
 
 // ---------- Helpers visuais (128x160 vertical — Fundo preto, texto branco) ----------
@@ -245,6 +270,7 @@ void desenharNomeCentralizado(const char* nome, int yCentro, bool permitirDuasLi
 }
 
 void telaStatusBoot(const char* mensagem) {
+  acordarTela();
   telaAtual = TELA_NENHUMA;
   tft.fillScreen(ST77XX_BLACK);
   centralizarTexto("ClockMedio", 48, 2);
@@ -252,6 +278,7 @@ void telaStatusBoot(const char* mensagem) {
 }
 
 void mostrarHora(struct tm& t) {
+  if (!telaAcesa) return;
   if (t.tm_min == ultimoMinutoExibido) return;
   ultimoMinutoExibido = t.tm_min;
 
@@ -266,6 +293,7 @@ void mostrarHora(struct tm& t) {
 }
 
 void telaRelogio(struct tm* tAtual = nullptr) {
+  if (!telaAcesa) return;
   if (telaAtual == TELA_RELOGIO) return;
   telaAtual = TELA_RELOGIO;
   ultimoMinutoExibido = -1;
@@ -304,6 +332,7 @@ void dicaTampa(bool mostrar) {
 }
 
 void telaAlarme(const char* nome, bool mostrarDica, bool pendente = false) {
+  acordarTela();
   if (telaAtual == TELA_ALARME) return;
   telaAtual = TELA_ALARME;
   ultimoEstadoDica = -1;
@@ -315,6 +344,7 @@ void telaAlarme(const char* nome, bool mostrarDica, bool pendente = false) {
 }
 
 void telaConfirmacao(const char* nome) {
+  acordarTela();
   if (telaAtual == TELA_CONFIRMACAO) return;
   telaAtual = TELA_CONFIRMACAO;
 
@@ -329,6 +359,7 @@ void telaConfirmacao(const char* nome) {
 }
 
 void telaConfigurarWifi(WiFiManager* wm) {
+  acordarTela();
   if (telaAtual == TELA_WIFI) return;
   telaAtual = TELA_WIFI;
 
@@ -336,8 +367,7 @@ void telaConfigurarWifi(WiFiManager* wm) {
   centralizarTexto("WI-FI:", 18, 1);
   centralizarTexto("ClockMedio", 34, 2);
 
-  centralizarTexto("NAVEGADOR:", 82, 1);
-  centralizarTexto("conectar.com", 98, 1);
+  centralizarTexto("NAVEGADOR:", 98, 1);
   centralizarTexto("192.168.4.1", 116, 1);
 }
 
@@ -361,6 +391,7 @@ bool tampaAberta() {
 
 void verificarBotaoWifi() {
   if (digitalRead(BOTAO1) != LOW) return;
+  acordarTela();
   unsigned long inicio = millis();
   while (digitalRead(BOTAO1) == LOW) {
     if (millis() - inicio >= TEMPO_RESET_WIFI) {
@@ -385,6 +416,7 @@ void verificarDisparoAlarme(const struct tm& t) {
 
   for (int i = 0; i < MAX_ALARMES; i++) {
     if (alarmes[i].usado && alarmeEstaNaHora(alarmes[i], minutoDoDia, diaSemana)) {
+      acordarTela();
       estadoAlarme = ALARME_TOCANDO;
       strncpy(nomeAlarmeAtual, alarmes[i].nome, sizeof(nomeAlarmeAtual) - 1);
       nomeAlarmeAtual[sizeof(nomeAlarmeAtual) - 1] = '\0';
@@ -543,6 +575,8 @@ void setup() {
   // Liga o backlight no pino 18
   pinMode(TFT_BLK, OUTPUT);
   analogWrite(TFT_BLK, BRILHO_TELA);
+  telaAcesa = true;
+  ultimaAtividadeTela = millis();
 
   delay(400);
   SPI.begin(TFT_SCK, -1, TFT_SDA, TFT_CS);
@@ -585,6 +619,9 @@ void setup() {
   server.on("/api/limpar-logs", HTTP_POST, siteLimparLogs);
   server.begin();
 
+  ultimoEstadoTampa = tampaAberta();
+  acordarTela();
+
   struct tm tInicial;
   if (getLocalTime(&tInicial, 200)) {
     telaRelogio(&tInicial);
@@ -594,6 +631,12 @@ void setup() {
 }
 
 void loop() {
+  bool tampaAtual = tampaAberta();
+  if (tampaAtual != ultimoEstadoTampa) {
+    ultimoEstadoTampa = tampaAtual;
+    acordarTela();
+  }
+
   if (estadoAlarme != ALARME_CONFIRMACAO) {
     verificarBotaoWifi();
   }
@@ -605,12 +648,24 @@ void loop() {
   localtime_r(&agora, &t);
 
   if (estadoAlarme == ALARME_INATIVO) {
-    telaRelogio(&t);
-    mostrarHora(t);
+    if (digitalRead(BOTAO2) == LOW) {
+      acordarTela();
+    }
+
+    if (telaAcesa && (millis() - ultimaAtividadeTela >= TEMPO_APAGAR_TELA)) {
+      apagarTela();
+    }
+
+    if (telaAcesa) {
+      telaRelogio(&t);
+      mostrarHora(t);
+    }
+
     verificarDisparoAlarme(t);
     delay(200);
 
   } else if (estadoAlarme == ALARME_TOCANDO) {
+    acordarTela();
     server.handleClient();
 
     if (!tampaAberta()) {
@@ -648,6 +703,7 @@ void loop() {
         registrarLog(LOG_TOMADO, nomeAlarmeAtual, horaAlarmeAtual, minAlarmeAtual, agora);
         estadoAlarme = ALARME_INATIVO;
         inicioTampaAberta = 0;
+        acordarTela();
         telaRelogio(&t);
         mostrarHora(t);
       }
@@ -655,7 +711,8 @@ void loop() {
     }
 
   } else if (estadoAlarme == ALARME_SILENCIADO) {
-    // Passou de 5 min: sem som, tela pendente, aguardando abrir a tampa
+    // Passou de 5 min: sem som, tela pendente sempre acesa, aguardando abrir a tampa
+    acordarTela();
     verificarDisparoAlarme(t);
     if (estadoAlarme != ALARME_SILENCIADO) return;
 
@@ -672,6 +729,7 @@ void loop() {
 
   } else if (estadoAlarme == ALARME_CONFIRMACAO) {
     // Pergunta "Tomou o remedio?" aguardando BOTAO1 (Nao) ou BOTAO2 (Sim)
+    acordarTela();
     if (digitalRead(BOTAO2) == LOW) {
       delay(50);
       while (digitalRead(BOTAO2) == LOW) {
@@ -687,6 +745,7 @@ void loop() {
       }
       logPendenteAtual = false;
       estadoAlarme = ALARME_INATIVO;
+      acordarTela();
       telaRelogio(&t);
       mostrarHora(t);
     } else if (digitalRead(BOTAO1) == LOW) {
