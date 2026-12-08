@@ -1,6 +1,5 @@
 # ClockMédio
 ## Um organizador de remédios com um sistema de alarmes embarcado e integração web
-
 Olá! O projeto do ClockMédio começou a ser desenvolvido por alunos do curso de Manutenção e Suporte em Informática do IFRN - Cnat, como requisito avaliativo, então muitas características deles são experimentais, estamos aprendendo. Por isso mesmo, o repositório está sob licença MIT, permitindo que modificações sejam feitas com maior segurança.
 
 O depósito é capaz de gerenciar alarmes e exibir um histórico dos últimos 30 toques e se o remédio foi consumido na hora, atrasado, ou perdido através de um site auto hospedado no próprio ESP32 responsável por coordenar o sistema.
